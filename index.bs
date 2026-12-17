@@ -1,32 +1,303 @@
 <pre class='metadata'>
-Title: Web API for Moderation of unLinkable Endorsements
-Shortname: mole-web
-Level: 1
+Title: Moderated Endorsements
 Status: w3c/UD
+Shortname: mole
 URL: https://moderation-of-unlinkable-endorsements.github.io/web-draft/
 Repository: Moderation-of-unLinkable-Endorsements/web-draft
-Editor: Samuel Schlesinger, , sgschlesinger@gmail.com
+Editor: Erica Kovac, Google https://www.google.com/
+Editor: Benjamin VanderSloot, Mozilla https://www.mozilla.org/
 Abstract:
-    This document specifies a web API exposing the
-    Moderation of unLinkable Endorsements (MOLE) architecture to web
-    applications. It is at an early, exploratory stage of development.
-Markup Shorthands: markdown yes
+    This document specifies how web user agents take part in the
+    Moderation of unLinkable Endorsements (MOLE) architecture. Sites can act
+    as Anchors, endorsing the client, or rely on Moderators, which turn those
+    endorsements into anonymous tokens that carry trust signals across sites.
+Boilerplate: conformance off
 </pre>
+
+<pre class=link-defaults>
+spec:html; type:dfn; for:/; text:origin
+spec:infra; type:dfn; text:list
+spec:url; type:dfn; for:/; text:url
+</pre>
+
+
+<pre class='biblio'>
+{
+  "MOLE-ARCHITECTURE": {
+    "title": "The MOLE Architecture",
+    "href": "https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-jms-mole-architecture.html",
+    "status": "Internet-Draft",
+    "publisher": "IETF"
+  },
+  "MOLE-ANCHOR": {
+    "title": "The MOLE Endorsement Protocol",
+    "href": "https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-authors-mole-anchor-protocol.html",
+    "status": "Internet-Draft",
+    "publisher": "IETF"
+  },
+  "MOLE-MODERATOR": {
+    "title": "The MOLE Moderator Protocol",
+    "href": "https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-authors-mole-moderator-protocol.html",
+    "status": "Internet-Draft",
+    "publisher": "IETF"
+  }
+}
+</pre>
+
+<pre class=anchors>
+spec: MOLE-ARCHITECTURE; urlPrefix: https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-jms-mole-architecture.html#
+    type: dfn
+        text: moderator; url: name-conventions-and-definitions
+        text: client; url: name-conventions-and-definitions
+        text: credential; url: name-conventions-and-definitions
+spec: MOLE-ANCHOR; urlPrefix: https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-authors-mole-anchor-protocol.html#
+    type: dfn
+        text: endorsement; url: issuance
+spec: MOLE-MODERATOR; urlPrefix: https://moderation-of-unlinkable-endorsements.github.io/internet-drafts/draft-authors-mole-moderator-protocol.html#
+    type: dfn
+        text: issue; url: name-issuance
+</pre>
+
+<style>
+/* Set struct items apart: indent each item and put space above its name. */
+dt:has(> dfn[data-dfn-for]) {
+  margin-top: 0.75em;
+  margin-left: 1.5em;
+}
+dt:has(> dfn[data-dfn-for]) + dd {
+  margin-left: 3.5em;
+  margin-bottom: 0;
+}
+</style>
 
 Introduction {#intro}
 =====================
 
-Issue: This document is an early draft. The shape of the API is still
-being explored alongside the underlying [MOLE architecture
-draft](https://github.com/Moderation-of-unLinkable-Endorsements/architecture-draft).
+Issue: This document is an early draft. A suitable introduction has not been
+written.
 
-The Moderation of unLinkable Endorsements (MOLE) architecture allows a
-user to carry trust signals across origins without becoming linkable
-across those origins. This document describes the web-platform surface
-through which web applications interact with that architecture.
+Infrastructure {#infra}
+=======================
 
-Conformance {#conformance}
+<p>This specification depends on the Infra Standard. [[!INFRA]]
+
+<p>This specification uses terminology from and integrates with <cite>Fetch</cite> and
+<cite>HTML</cite>. [[!Fetch]] [[!HTML]]
+
+<p>This specification uses terminology and algorithms from the current Internet Drafts for MOLE. [[!MOLE-ARCHITECTURE]]
+
+<p>The key words "MUST", "MUST NOT", "REQUIRED", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT
+RECOMMENDED", "MAY", and "OPTIONAL" in the normative parts of this specification are to be
+interpreted as described in RFC2119. For readability, these words do not appear in all uppercase
+letters in this specification. [[!RFC2119]]
+
+<h3 id=definitions>Definitions</h3>
+
+In the privacy analysis, we analyze information flows between [=privacy contexts=]. These are defined such that we expect information to flow freely within the context, but may be restricted when flowing between them.
+A <dfn>privacy context</dfn> is a [=tuple=] that consists of <dfn for="privacy context">top-level site</dfn> (a [=site=]) and <dfn for="privacy context">attributes</dfn> (an [=implementation-defined=] value).
+The [=privacy context/attributes=] are left [=implementation-defined=] to allow user agents to support the various ways they offer different contexts to their users, e.g. ephemeral browsing.
+
+<div algorithm="obtain a privacy context">
+To <dfn>obtain a privacy context</dfn>, given a [=environment settings object=] |eso|:
+
+    1. Let |site| be the result of [=obtain a site=] given |eso|'s [=top-level origin=].
+    2. Let |attributes| be an [=implementation-defined=] value that must encode different contexts that separate browsing performed by the user within this user agent.
+    3. Return (|site|, |attributes|).
+
+</div>
+
+Two [=privacy contexts=] are <dfn for="privacy context">equal</dfn> when their [=privacy context/top-level sites=] are [=site/same site=] and their [=privacy context/attributes=] are equal.
+
+An <dfn>anchor configuration</dfn> is a [=tuple=] that consists of a <dfn for="anchor configuration">grant URL</dfn> (a [=URL=]), a <dfn for="anchor configuration">token type</dfn> (an integer), a <dfn for="anchor configuration">key</dfn> (a [=byte sequence=]), and an <dfn for="anchor configuration">issuance context</dfn> (a 16-byte [=byte sequence=]).
+It identifies the distinguishable operation of an Anchor, as defined in [[!MOLE-ARCHITECTURE]], by the endpoint at which it grants <a spec=mole-anchor>endorsements</a>, the Privacy Pass token type of those endorsements, the encoding of the public key it grants them under, and the issuance context it grants them for.
+
+Two [=anchor configurations=] are <dfn for="anchor configuration">equal</dfn> when their [=anchor configuration/grant URLs=] are [=url/equal=], their [=anchor configuration/token types=] are equal, their [=anchor configuration/keys=] are identical [=byte sequences=], and their [=anchor configuration/issuance contexts=] are identical [=byte sequences=].
+
+A <dfn>moderator configuration</dfn> is a [=tuple=] that consists of a <dfn for="moderator configuration">credential type</dfn> (an integer), a <dfn for="moderator configuration">ciphersuite</dfn> (a [=string=]), a <dfn for="moderator configuration">public key</dfn> (a [=byte sequence=]), a <dfn for="moderator configuration">credential context</dfn> (a [=byte sequence=]), and a <dfn for="moderator configuration">balance width</dfn> (an integer from 1 to 64, the number of bits in a credential's balance).
+It identifies a cryptographic configuration of a [=moderator=], as defined in [[!MOLE-MODERATOR]].
+
+Two [=moderator configurations=] are <dfn for="moderator configuration">equal</dfn> when their [=moderator configuration/credential types=] are equal, their [=moderator configuration/ciphersuites=] are [=string/is|identical=], their [=moderator configuration/public keys=] and [=moderator configuration/credential contexts=] are identical [=byte sequences=], and their [=moderator configuration/balance widths=] are equal.
+
+<h3 id=parameters>Parameters</h3>
+
+Several values are tunable to achieve the desired properties of the overall system.
+
+Issue: Determine if these parameters should be [=implementation-defined=] or coordinated, and set the right values. I've only picked some that sound okay.
+
+<table class=data>
+<thead>
+<tr><th>Parameter<th>Purpose<th>Value
+</thead>
+<tbody>
+<tr>
+<td><dfn>credential holdback probability</dfn>
+<td>Chance that the user agent declines to answer spend challenges
+<td>0.05
+<tr>
+<td><dfn>credential lock duration</dfn>
+<td>How long a credential that has been tested in a [=privacy context=]
+    cannot be tested again in that context.
+<td>1 day
+<tr>
+<td><dfn>maximum credential reads</dfn>
+<td>The most spend challenges the user agent answers in one [=privacy
+    context=] within the [=credential read window=].
+<td>5
+<tr>
+<td><dfn>credential read window</dfn>
+<td>The period over which [=maximum credential reads=] applies.
+<td>1 day
+<tr>
+<td><dfn>maximum moderators per context</dfn>
+<td>The most distinct Moderators the user agent works with in one
+    [=privacy context=] within the [=moderator change window=].
+<td>2
+<tr>
+<td><dfn>moderator change window</dfn>
+<td>The period over which [=maximum moderators per context=] applies.
+<td>180 days
+<tr>
+<td><dfn>maximum anchor sets per moderator</dfn>
+<td>The most distinct Anchor Sets the user agent presents endorsements against
+    for one Moderator within the [=anchor set change window=].
+<td>2
+<tr>
+<td><dfn>anchor set change window</dfn>
+<td>The period over which [=maximum anchor sets per moderator=] applies.
+<td>180 days
+<tr>
+<tr>
+<td><dfn>maximum credential keys</dfn>
+<td>The most entries a Moderator configuration may have in
+    <code>credential_keys</code>.
+<td>2
+<tr>
+<td><dfn>maximum endorsement policies</dfn>
+<td>The most entries a Moderator configuration may have in <code>endorsements</code>.
+<td>2
+</tbody>
+</table>
+
+State {#state}
+==============
+
+<p>Each user agent maintains persistent, global state to support the presentation of
+moderated endorsements.
+
+<p>The <dfn>endorsement store</dfn> is an initially empty [=map=]. It maps an [=anchor configuration=] to an [=endorsement record=].
+
+<p>An <dfn>endorsement record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="endorsement record">endorsement</dfn>
+:: A [=byte sequence=] embedding the finalized <a spec=mole-anchor>endorsement</a>, from the [=anchor configuration=].
+: <dfn for="endorsement record">obtained time</dfn>
+:: The [=moment=] at which the user agent stored the endorsement.
+: <dfn for="endorsement record">show counts</dfn>
+:: An initially empty [=map=] from a redemption context (a 16-byte [=byte sequence=]) to the number of times the endorsement has been presented under that redemption context (a non-negative integer). The value for a redemption context is also the next unused show index for it.
+
+<p>The <dfn>credential store</dfn> is an initially empty [=map=]. It maps a [=moderator=] [=origin=] to a [=moderator record=].
+
+<p>A <dfn>moderator record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="moderator record">credentials</dfn>
+:: A [=list=] of [=credential records=], one for each credential the [=moderator=] has issued to the user agent and that the user agent still holds.
+: <dfn for="moderator record">anchor set history</dfn>
+:: A [=list=] of [=anchor set uses=], one for each time the user agent redeemed an <a spec=mole-anchor>endorsement</a> to have the [=moderator=] [=issue=] a credential.
+: <dfn for="moderator record">context history</dfn>
+:: An initially empty [=map=] from [=privacy contexts=] to [=context history records=]. Its entries are kept when a [=credential record=] is removed from [=moderator record/credentials=].
+
+<p>A <dfn>credential record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="credential record">credential</dfn>
+:: A [=byte sequence=] embedding the <a spec=mole-architecture>credential</a>, as updated with input from the [=moderator=].
+: <dfn for="credential record">key</dfn>
+:: The [=moderator configuration=] the credential was issued under.
+: <dfn for="credential record">balance</dfn>
+:: A [=64-bit unsigned integer=], the balance the credential holds. While [=credential record/pending spend=] is not null, it is the balance from before that spend.
+: <dfn for="credential record">issued time</dfn>
+:: The [=moment=] at which the user agent stored the credential after the [=moderator=] [=issue|issued=] it.
+: <dfn for="credential record">in use</dfn>
+:: A boolean, initially false. It is true from the moment the credential is selected for a presentation until the [=moderator=]'s update to it is applied or fails.
+: <dfn for="credential record">pending spend</dfn>
+:: Null or a [=pending spend record=], initially null. It is not null while the [=moderator=] has accepted a presentation of the credential but has not yet provided an update to it.
+: <dfn for="credential record">history</dfn>
+:: An initially empty [=map=] from [=privacy contexts=] to [=moderation history records=].
+
+<p>A <dfn>pending spend record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="pending spend record">update state</dfn>
+:: A [=byte sequence=] embedding the client state produced when the presentation was created, which is needed to apply the [=moderator=]'s update.
+: <dfn for="pending spend record">receipt</dfn>
+:: A [=byte sequence=], the receipt the [=moderator=] returned for the presentation.
+: <dfn for="pending spend record">spend</dfn>
+:: A non-negative integer, the amount the spend challenge asked the user agent to spend.
+: <dfn for="pending spend record">max top-up</dfn>
+:: A non-negative integer, the most the spend challenge allows the [=moderator=]'s update to add to the balance.
+: <dfn for="pending spend record">spending origin</dfn>
+:: The [=origin=] that issued the spend challenge.
+: <dfn for="pending spend record">spending context</dfn>
+:: The [=privacy context=] in which the spend challenge was answered.
+
+<p>A <dfn>moderation history record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="moderation history record">exposure time</dfn>
+:: The [=moment=] at which the credential was most recently presented to the [=moderator=] to answer a spend challenge. It is used to keep the credential from being presented across [=privacy contexts=] quickly.
+
+<p>An <dfn>anchor set use</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="anchor set use">anchor set</dfn>
+:: A [=list=] of [=anchor configurations=].
+: <dfn for="anchor set use">use time</dfn>
+:: The [=moment=] at which the user agent redeemed an <a spec=mole-anchor>endorsement</a> against the anchor set to have the [=moderator=] [=issue=] a credential.
+
+<p>A <dfn>context history record</dfn> is a [=struct=] with the following [=struct/items=]:
+
+: <dfn for="context history record">presentation times</dfn>
+:: An initially empty [=list=] of [=moments=]. Each is a time at which the user agent began presenting a credential from the [=moderator=] in the [=privacy context=], whether or not the presentation succeeded.
+: <dfn for="context history record">holdback decision</dfn>
+:: Null or a boolean, initially null. It is true if the user agent decided not to answer spend challenges from the [=moderator=] in the [=privacy context=], false if it decided to answer them, and null if it has not decided.
+
+
+<h3 id=clearing-state>Clearing state</h3>
+
+Issue: Integrate with Clear-Site-Data
+
+Endorsement {#endorsement}
 ==========================
 
-This specification follows the conformance and terminology conventions
-of [[INFRA]] and [[!RFC2119]] / [[!RFC8174]].
+Issue: endorsement algorithms
+
+Moderation {#moderation}
+========================
+
+Issue: moderation algorithms
+
+Integration {#integration}
+==========================
+
+<h3 id=fetch-integration>Fetch integration</h3>
+
+Issue: fetch algorithm monkey-patches
+
+<h3 id=html-integration>HTML integration</h3>
+
+<h4 id=link-tags>Link tags</h4>
+
+Issue: HTML link tag additions
+
+<h4 id=navigator-activation>Navigator activation</h4>
+
+Issue: Adding activation concept to navigator, similar to Attribution
+
+
+Security considerations {#security}
+===================================
+
+Issue: This document is an early draft. Suitable security considerations have not been
+written.
+
+Privacy considerations {#privacy}
+=================================
+
+Issue: This document is an early draft. Suitable privacy considerations have not been
+written.
